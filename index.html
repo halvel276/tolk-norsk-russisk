@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="nn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<title>Tolk norsk–russisk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#111317);--ink:light-dark(#14161a,#eef0f3);--mute:light-dark(#5b616b,#9aa1ab);
+  --line:light-dark(#e2e4e8,#2a2e35);--card:light-dark(#f3f4f6,#1b1e24);
+  --no:light-dark(#c8102e,#ff6176);--ru:light-dark(#1d4ed8,#7ea4ff);--ok:light-dark(#14161a,#eef0f3)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ru);outline-offset:2px}
+.app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+header h1{font-size:18px;font-weight:700;margin:0;flex:1;line-height:1.2}
+header h1 span{color:var(--mute);font-weight:500}
+.icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:none;display:grid;place-items:center}
+.icon svg{width:22px;height:22px}
+main{overflow-y:auto;padding:16px;scroll-behavior:smooth}
+.log{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:min(620px,88%);background:var(--card);border-radius:20px;padding:12px 16px 14px}
+.msg.no{align-self:flex-start;border-bottom-left-radius:6px}
+.msg.ru{align-self:flex-end;border-bottom-right-radius:6px}
+.msg .tag{font-size:13px;font-weight:600;display:flex;gap:8px;align-items:center}
+.msg.no .tag{color:var(--no)}.msg.ru .tag{color:var(--ru)}
+.msg .tag time{color:var(--mute);font-weight:400}
+.msg .tr{font-size:21px;line-height:1.35;font-weight:500;margin-top:4px}
+.msg .orig{color:var(--mute);margin-top:6px;font-size:15px}
+.msg .tr.wait{color:var(--mute)}
+.msg.note{align-self:center;background:none;color:var(--mute);font-size:14px;text-align:center;padding:4px 8px}
+.msg .err{color:var(--no);font-size:14px;margin-top:6px}
+.interim{align-self:center;color:var(--mute);font-style:italic;min-height:1.5em;text-align:center}
+.hero{max-width:640px;margin:6vh auto 0;text-align:center}
+.hero h2{font-size:clamp(30px,6vw,46px);line-height:1.08;margin:0 0 14px;font-weight:700}
+.hero h2 b{color:var(--no);font-weight:700}.hero h2 i{color:var(--ru);font-style:normal}
+.hero p{color:var(--mute);margin:6px 0;font-size:17px}
+.hero .warn{color:var(--no);margin-top:18px}
+.dock{border-top:1px solid var(--line);padding:14px 16px 16px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px}
+.pill{justify-self:center;min-width:88px;height:48px;padding:0 16px;border-radius:24px;border:2px solid var(--line);background:none;font-weight:700;font-size:15px;transition:.2s}
+.pill.no.on{background:var(--no);border-color:var(--no);color:#fff}
+.pill.ru.on{background:var(--ru);border-color:var(--ru);color:#fff}
+.orbw{display:grid;justify-items:center;gap:6px}
+.orb{--c:var(--ok);width:84px;height:84px;border-radius:50%;border:0;background:var(--c);color:var(--bg);font-weight:700;font-size:16px;position:relative;transition:transform .08s}
+.orb::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:3px solid var(--c);opacity:0}
+.orb.listen::after{animation:ring 1.6s ease-out infinite}
+.orb.hear::after{opacity:.6}
+.orb.work{background:none;border:4px solid var(--line);border-top-color:var(--c);animation:spin .9s linear infinite;color:transparent}
+.orb.speak{animation:pulse .7s ease-in-out infinite alternate}
+.orb.lang-no{--c:var(--no)}.orb.lang-ru{--c:var(--ru)}
+.status{font-size:14px;color:var(--mute);text-align:center;min-height:1.4em;white-space:nowrap}
+@keyframes ring{0%{opacity:.7;transform:scale(.95)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{to{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){.orb,.orb::after{animation:none!important}}
+.toast{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,560px);opacity:0;pointer-events:none;transition:opacity .25s}
+.toast.show{opacity:1}
+/* bordmodus */
+.table main{display:grid;grid-template-rows:1fr 1fr;padding:0;overflow:hidden}
+.table .log{display:none}
+.halves{display:none}
+.table .halves{display:contents}
+.half{overflow:hidden;padding:18px 20px;display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.half.top{transform:rotate(180deg);border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--ru) 7%,var(--bg))}
+.half.bot{background:color-mix(in srgb,var(--no) 7%,var(--bg))}
+.half .line{font-size:clamp(22px,4.4vw,34px);line-height:1.25;font-weight:500}
+.half .line.old{font-size:clamp(16px,2.6vw,20px);color:var(--mute)}
+.half .who{font-size:13px;font-weight:600;color:var(--mute)}
+.half .empty{color:var(--mute);font-size:20px}
+.table .hero{display:none}
+/* innstillingar */
+dialog{border:0;border-radius:20px;padding:0;width:min(560px,94vw);max-height:90dvh;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.set{padding:20px 22px;display:grid;gap:18px;overflow-y:auto;max-height:90dvh}
+.set h2{margin:0;font-size:22px}
+.set h3{margin:0 0 6px;font-size:15px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg label{border:2px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;display:block}
+.seg label:has(input:checked){border-color:var(--ink)}
+.seg input{position:absolute;opacity:0}
+.seg b{display:block}.seg small{color:var(--mute);font-size:13px;line-height:1.35;display:block}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.row input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink)}
+.row input[type=range]{width:46%;accent-color:var(--ink)}
+.field{display:grid;gap:6px}
+.field input,.field select{height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--card);font-size:16px}
+.hint{color:var(--mute);font-size:13px;margin:0}
+details summary{cursor:pointer;font-weight:600;min-height:32px}
+details .field{margin-top:10px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btn{height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.openai-only{display:none}.mode-openai .openai-only{display:grid}
+.mode-openai .free-only{display:none}
+.mode-openai .row.openai-only{display:flex}.mode-openai details.openai-only{display:block}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <h1>Tolk <span>norsk ⇄ русский</span></h1>
+    <button class="icon" id="bTable" title="Bordmodus: telefonen ligg mellom dykk" aria-label="Bordmodus">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 12h14"/></svg>
+    </button>
+    <button class="icon" id="bSet" title="Innstillingar" aria-label="Innstillingar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <main id="main">
+    <div class="hero" id="hero">
+      <h2>Snakk <b>norsk</b>.<br>Говорите <i>по-русски</i>.</h2>
+      <p>Trykk Start éin gong. Etterpå går samtalen av seg sjølv: appen høyrer kven som snakkar, omset og les opp.</p>
+      <p>Нажмите «Старт» один раз. Дальше всё автоматически: приложение слушает, переводит и озвучивает.</p>
+      <p class="warn" id="heroWarn" hidden></p>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="halves">
+      <section class="half top" id="halfRu" lang="ru"></section>
+      <section class="half bot" id="halfNo" lang="nn"></section>
+    </div>
+  </main>
+
+  <div class="dock">
+    <button class="pill no" id="pNo" title="Lytt på norsk">NO</button>
+    <div class="orbw">
+      <button class="orb" id="orb" aria-label="Start">Start</button>
+      <div class="status" id="status">Klar · Готово</div>
+    </div>
+    <button class="pill ru" id="pRu" title="Слушать по-русски">RU</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<dialog id="dlg">
+  <form class="set" id="setForm" method="dialog">
+    <h2>Innstillingar</h2>
+
+    <div>
+      <h3>Talegjenkjenning</h3>
+      <div class="seg">
+        <label><input type="radio" name="mode" value="free" id="mFree"><b>Gratis</b><small>Nettlesaren sin talegjenkjenning. Byter språk automatisk etter kvar tur.</small></label>
+        <label><input type="radio" name="mode" value="openai" id="mOpenai"><b>Automatisk</b><small>OpenAI høyrer sjølv kva språk som blir snakka. Best kvalitet. Krev API-nøkkel.</small></label>
+      </div>
+    </div>
+
+    <div class="field openai-only">
+      <label for="key"><b>OpenAI API-nøkkel</b></label>
+      <input id="key" type="password" autocomplete="off" placeholder="sk-…">
+      <p class="hint">Blir berre lagra i denne nettlesaren og sendt direkte til api.openai.com.</p>
+    </div>
+
+    <div class="free-only">
+      <div class="row"><label for="turns">Byt språk automatisk etter kvar replikk</label><input type="checkbox" id="turns"></div>
+      <p class="hint">Når nordmannen har snakka, lyttar appen etter russisk, og omvendt. Trykk NO eller RU for å overstyre.</p>
+    </div>
+
+    <div>
+      <div class="row"><label for="speakOut">Les opp omsetjinga</label><input type="checkbox" id="speakOut"></div>
+      <div class="row openai-only"><label for="nn">Skriv norsk på nynorsk</label><input type="checkbox" id="nn"></div>
+      <div class="row"><label for="rate">Talefart</label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
+      <div class="row openai-only"><label for="pause">Pause før omsetjing</label><input type="range" id="pause" min="0.4" max="2" step="0.1"></div>
+      <div class="row openai-only"><label for="sens">Mikrofonfølsemd</label><input type="range" id="sens" min="1" max="10" step="1"></div>
+    </div>
+
+    <details class="openai-only">
+      <summary>Avansert (modellar og stemme)</summary>
+      <div class="field"><label for="sttModel">Talegjenkjenning</label><input id="sttModel"></div>
+      <div class="field"><label for="mtModel">Omsetjing</label><input id="mtModel"></div>
+      <div class="field"><label for="ttsModel">Opplesing</label><input id="ttsModel"></div>
+      <div class="field"><label for="voice">Stemme</label>
+        <select id="voice"><option>alloy</option><option>ash</option><option>coral</option><option>echo</option><option>fable</option><option>nova</option><option>onyx</option><option>sage</option><option>shimmer</option></select></div>
+    </details>
+
+    <p class="hint" id="voiceInfo"></p>
+
+    <div class="btns">
+      <button class="btn primary" value="ok">Ferdig</button>
+      <button class="btn" type="button" id="bCopy">Kopier samtalen</button>
+      <button class="btn" type="button" id="bClear">Tøm samtalen</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const LANG = {
+  no: {name: 'Norsk', en: 'Norwegian', rec: 'nb-NO', tts: ['nb-NO', 'no-NO', 'nn-NO', 'nb', 'no', 'nn'], listen: 'Lyttar på norsk'},
+  ru: {name: 'Русский', en: 'Russian', rec: 'ru-RU', tts: ['ru-RU', 'ru'], listen: 'Слушаю по-русски'}
+};
+const other = l => l === 'no' ? 'ru' : 'no';
+const hasCyr = t => /[\u0400-\u04FF]/.test(t);
+
+/* ---------- innstillingar ---------- */
+const DEF = {mode: 'free', key: '', turns: true, speakOut: true, nn: true, rate: 1, pause: 0.8, sens: 5,
+  sttModel: 'gpt-4o-transcribe', mtModel: 'gpt-4o-mini', ttsModel: 'gpt-4o-mini-tts', voice: 'alloy', table: false};
+let S = {...DEF};
+try { Object.assign(S, JSON.parse(localStorage.getItem('tolk.s') || '{}')); } catch {}
+const save = () => { try { localStorage.setItem('tolk.s', JSON.stringify(S)); } catch {} };
+
+let log = [];
+try { log = JSON.parse(localStorage.getItem('tolk.log') || '[]'); } catch {}
+const saveLog = () => { try { localStorage.setItem('tolk.log', JSON.stringify(log.slice(-200))); } catch {} };
+
+/* ---------- tilstand ---------- */
+let running = false, speaking = false, expected = 'no', tailUntil = 0;
+let queue = Promise.resolve(), pending = 0;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+/* ---------- UI ---------- */
+const orb = $('orb'), statusEl = $('status');
+let toastT;
+function toast(msg, ms = 4000) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+function setStatus(kind, lang) {
+  orb.className = 'orb';
+  let txt = 'Klar · Готово', label = 'Start';
+  if (kind === 'listen') {
+    orb.classList.add('listen');
+    if (S.mode === 'free') { orb.classList.add('lang-' + expected); txt = LANG[expected].listen; }
+    else txt = 'Lyttar · Слушаю';
+    label = '';
+  } else if (kind === 'hear') { orb.classList.add('hear', 'listen'); if (S.mode === 'free') orb.classList.add('lang-' + expected); txt = 'Høyrer … · Слышу …'; label = ''; }
+  else if (kind === 'work') { orb.classList.add('work'); if (lang) orb.classList.add('lang-' + lang); txt = 'Omset … · Перевожу …'; label = ''; }
+  else if (kind === 'speak') { orb.classList.add('speak', 'lang-' + lang); txt = lang === 'ru' ? 'Говорю …' : 'Snakkar …'; label = ''; }
+  else if (kind === 'paused') { txt = 'Pause · Пауза'; label = 'Start'; }
+  orb.textContent = label;
+  orb.setAttribute('aria-label', running ? 'Pause' : 'Start');
+  statusEl.textContent = txt;
+  $('pNo').classList.toggle('on', S.mode === 'free' ? expected === 'no' : lastLang === 'no');
+  $('pRu').classList.toggle('on', S.mode === 'free' ? expected === 'ru' : lastLang === 'ru');
+}
+let lastLang = null;
+
+function fmtTime(ts) { const d = new Date(ts); return d.toLocaleTimeString('nn-NO', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}); }
+
+let interimText = '';
+function render() {
+  const box = $('log');
+  box.textContent = '';
+  $('hero').hidden = log.length > 0;
+  for (const e of log) {
+    const el = document.createElement('div');
+    if (e.note) { el.className = 'msg note'; el.textContent = e.note; box.append(el); continue; }
+    el.className = 'msg ' + e.src;
+    const tag = document.createElement('div'); tag.className = 'tag';
+    const nm = document.createElement('span'); nm.textContent = e.src === 'no' ? 'Norsk → русский' : 'Русский → norsk';
+    const tm = document.createElement('time'); tm.textContent = fmtTime(e.ts);
+    tag.append(nm, tm);
+    const tr = document.createElement('div'); tr.className = 'tr' + (e.tr ? '' : ' wait');
+    tr.lang = e.src === 'no' ? 'ru' : 'nn';
+    tr.textContent = e.tr || (e.err ? '' : 'Omset … · Перевожу …');
+    const orig = document.createElement('div'); orig.className = 'orig'; orig.lang = e.src === 'no' ? 'nn' : 'ru';
+    orig.textContent = e.text;
+    el.append(tag, tr, orig);
+    if (e.err) { const er = document.createElement('div'); er.className = 'err'; er.textContent = e.err; el.append(er); }
+    box.append(el);
+  }
+  const im = document.createElement('div'); im.className = 'interim'; im.textContent = interimText; box.append(im);
+  renderHalves();
+  const m = $('main'); m.scrollTop = m.scrollHeight;
+}
+function renderHalves() {
+  const items = log.filter(e => !e.note).slice(-3);
+  for (const [id, reader] of [['halfRu', 'ru'], ['halfNo', 'no']]) {
+    const h = $(id); h.textContent = '';
+    if (!items.length) {
+      const p = document.createElement('div'); p.className = 'empty';
+      p.textContent = reader === 'ru' ? 'Говорите по-русски — я переведу на норвежский.' : 'Snakk norsk – eg omset til russisk.';
+      h.append(p); continue;
+    }
+    items.forEach((e, i) => {
+      const own = e.src === reader;
+      const w = document.createElement('div'); w.className = 'who';
+      w.textContent = reader === 'ru' ? (own ? 'Вы' : 'Собеседник') : (own ? 'Du' : 'Den andre');
+      const l = document.createElement('div'); l.className = 'line' + (i < items.length - 1 ? ' old' : '');
+      l.textContent = own ? e.text : (e.tr || '…');
+      h.append(w, l);
+    });
+  }
+  if (interimText) {
+    const target = S.mode === 'free' ? (expected === 'ru' ? 'halfRu' : 'halfNo') : null;
+    if (target) { const l = document.createElement('div'); l.className = 'line old'; l.textContent = interimText; $(target).append(l); }
+  }
+}
+function showInterim(t) { interimText = t; render(); }
+
+/* ---------- omsetjing ---------- */
+const trCache = {};
+async function chromeTranslator(src, tgt) {
+  if (!('Translator' in self)) return null;
+  const k = src + tgt;
+  if (k in trCache) return trCache[k];
+  trCache[k] = null;
+  for (const s of src === 'no' ? ['no', 'nb'] : ['ru']) for (const t of tgt === 'no' ? ['no', 'nb'] : ['ru']) {
+    try {
+      const a = await Translator.availability({sourceLanguage: s, targetLanguage: t});
+      if (a && a !== 'unavailable') return trCache[k] = await Translator.create({sourceLanguage: s, targetLanguage: t});
+    } catch {}
+  }
+  return null;
+}
+function warmTranslators() { if (S.mode === 'free') { chromeTranslator('no', 'ru'); chromeTranslator('ru', 'no'); } }
+
+async function translateFree(text, src, tgt) {
+  try { const t = await chromeTranslator(src, tgt); if (t) return await t.translate(text); } catch {}
+  try {
+    const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src}&tl=${tgt}&dt=t&q=${encodeURIComponent(text)}`);
+    if (r.ok) { const j = await r.json(); const s = j[0].map(x => x[0]).join(''); if (s) return s; }
+  } catch {}
+  const r = await fetch(`https://api.mymemory.translated.net/get?langpair=${src}|${tgt}&q=${encodeURIComponent(text)}`);
+  const j = await r.json();
+  if (j.responseData && j.responseData.translatedText) return j.responseData.translatedText;
+  throw new Error('Fekk ikkje kontakt med omsetjingstenesta.');
+}
+
+async function openai(path, opts) {
+  const r = await fetch('https://api.openai.com/v1/' + path, {...opts, headers: {Authorization: 'Bearer ' + S.key, ...(opts.headers || {})}});
+  if (!r.ok) {
+    let m = r.status + '';
+    try { const j = await r.json(); m = j.error?.message || m; } catch {}
+    throw new Error('OpenAI: ' + m);
+  }
+  return r;
+}
+
+async function translateAI(text, src, tgt) {
+  const ctx = log.filter(e => !e.note && e.tr).slice(-6)
+    .map(e => `${LANG[e.src].en}: ${e.text}\n→ ${e.tr}`).join('\n');
+  const form = tgt === 'no' ? (S.nn ? ' Write the Norwegian in Nynorsk.' : ' Write the Norwegian in Bokmål.') : '';
+  const sys = `You are a live interpreter in a face-to-face spoken conversation between a Norwegian speaker and a Russian speaker. Translate the user's utterance from ${LANG[src].en} into ${LANG[tgt].en}.${form} Keep meaning, tone and register, and make it sound natural when read aloud. The input comes from speech recognition and may contain recognition errors: infer what was meant. Output only the translation, with no quotes, notes or explanations.` +
+    (ctx ? `\n\nRecent conversation, for context only:\n${ctx}` : '');
+  const r = await openai('chat/completions', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({model: S.mtModel, temperature: 0.2, messages: [{role: 'system', content: sys}, {role: 'user', content: text}]})
+  });
+  const j = await r.json();
+  return (j.choices?.[0]?.message?.content || '').trim();
+}
+const translate = (text, src, tgt) => S.mode === 'openai' && S.key ? translateAI(text, src, tgt) : translateFree(text, src, tgt);
+
+/* ---------- opplesing ---------- */
+let voices = [];
+function loadVoices() { voices = speechSynthesis.getVoices(); updateVoiceInfo(); }
+if ('speechSynthesis' in self) { loadVoices(); speechSynthesis.addEventListener?.('voiceschanged', loadVoices); }
+function pickVoice(lang) {
+  for (const code of LANG[lang].tts) {
+    const c = code.toLowerCase();
+    const m = voices.filter(v => v.lang.toLowerCase().replace('_', '-') === c || v.lang.toLowerCase().startsWith(c + '-'));
+    if (m.length) return m.find(v => /google|natural|neural|premium|enhanced/i.test(v.name)) || m[0];
+  }
+  return null;
+}
+function updateVoiceInfo() {
+  if (S.mode === 'openai' && S.key) { $('voiceInfo').textContent = 'Opplesing med OpenAI-stemme.'; return; }
+  const n = pickVoice('no'), r = pickVoice('ru');
+  const miss = [!n && 'norsk', !r && 'russisk'].filter(Boolean);
+  $('voiceInfo').textContent = miss.length
+    ? `Fann ikkje stemme for ${miss.join(' og ')} i nettlesaren. Installer språkpakke/tale i operativsystemet, eller bruk Automatisk-modus.`
+    : `Stemmer: ${n.name} (norsk), ${r.name} (russisk).`;
+}
+function speakBrowser(text, lang) {
+  return new Promise(res => {
+    if (!('speechSynthesis' in self)) return res();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice(lang);
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : LANG[lang].rec;
+    u.rate = S.rate;
+    let done = false;
+    const fin = () => { if (!done) { done = true; clearTimeout(t); res(); } };
+    u.onend = fin; u.onerror = fin;
+    const t = setTimeout(fin, 3000 + text.length * 110 / S.rate);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  });
+}
+const audio = new Audio();
+async function speakAI(text, lang) {
+  const body = {model: S.ttsModel, voice: S.voice, input: text, response_format: 'mp3'};
+  if (/4o/.test(S.ttsModel)) body.instructions = `Speak naturally and clearly in ${LANG[lang].en}${lang === 'no' ? ' with a Norwegian accent' : ''}, like a friendly interpreter.`;
+  else body.speed = S.rate;
+  const r = await openai('audio/speech', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const url = URL.createObjectURL(await r.blob());
+  try {
+    audio.src = url; audio.playbackRate = /4o/.test(S.ttsModel) ? S.rate : 1;
+    await new Promise((res, rej) => { audio.onended = res; audio.onerror = () => rej(new Error('Lydavspeling feila')); audio.play().catch(rej); });
+  } finally { URL.revokeObjectURL(url); }
+}
+async function speak(text, lang) {
+  if (!S.speakOut || !text) return;
+  speaking = true;
+  if (rec) try { rec.abort(); } catch {}
+  setStatus('speak', lang);
+  try {
+    if (S.mode === 'openai' && S.key) { try { await speakAI(text, lang); } catch (e) { toast(e.message); await speakBrowser(text, lang); } }
+    else await speakBrowser(text, lang);
+  } finally { speaking = false; tailUntil = performance.now() + 350; }
+}
+
+/* ---------- felles flyt ---------- */
+async function handle(text, src) {
+  const tgt = other(src);
+  lastLang = src;
+  const e = {src, text, tr: '', ts: Date.now()};
+  log.push(e); render();
+  setStatus('work', src);
+  try {
+    e.tr = await translate(text, src, tgt);
+    render(); saveLog();
+    await speak(e.tr, tgt);
+  } catch (err) {
+    e.err = err.message || String(err); render(); saveLog();
+  }
+  if (S.mode === 'free' && S.turns) expected = tgt;
+}
+function enqueue(fn) {
+  pending++;
+  queue = queue.then(fn).catch(e => toast(e.message || String(e))).finally(() => {
+    pending--;
+    if (running && !pending) { setStatus('listen'); if (S.mode === 'free') listenFree(); }
+  });
+}
+
+/* ---------- gratis: nettlesaren si talegjenkjenning ---------- */
+let rec = null, restartT;
+function listenFree() {
+  clearTimeout(restartT);
+  if (!running || speaking || pending || rec || S.mode !== 'free') return;
+  const r = new SR();
+  rec = r;
+  r.lang = LANG[expected].rec; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  let final = '', conf = 0, lang = expected;
+  r.onresult = ev => {
+    let interim = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const x = ev.results[i];
+      if (x.isFinal) { final += x[0].transcript; conf = x[0].confidence; } else interim += x[0].transcript;
+    }
+    if (orb.classList.contains('listen') && !orb.classList.contains('hear')) setStatus('hear');
+    showInterim((final + ' ' + interim).trim());
+  };
+  r.onerror = ev => {
+    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { stop(); toast('Mikrofonen er blokkert. Gje løyve i nettlesaren og prøv igjen.', 7000); }
+    else if (ev.error === 'language-not-supported') { toast(`Nettlesaren støttar ikkje talegjenkjenning på ${LANG[lang].name}.`, 7000); }
+    else if (ev.error === 'network') toast('Talegjenkjenninga treng nettilgang.');
+  };
+  r.onend = () => {
+    if (rec === r) rec = null;
+    interimText = '';
+    const t = final.trim();
+    if (t && running && !speaking) {
+      if ((lang === 'no' && hasCyr(t)) || (lang === 'ru' && !hasCyr(t)) || (conf > 0 && conf < 0.3)) {
+        expected = other(lang);
+        log.push({note: lang === 'no' ? 'Uklart – lyttar no på russisk · Повторите, пожалуйста' : 'Неразборчиво – слушаю по-норвежски · Prøv igjen', ts: Date.now()});
+        render(); setStatus('listen');
+        restartT = setTimeout(listenFree, 120);
+      } else enqueue(() => handle(t, lang));
+    } else {
+      render();
+      if (running && !speaking && !pending) { setStatus('listen'); restartT = setTimeout(listenFree, 120); }
+    }
+  };
+  try { r.start(); setStatus('listen'); } catch { rec = null; restartT = setTimeout(listenFree, 400); }
+}
+
+/* ---------- automatisk: VAD + OpenAI ---------- */
+let actx = null, stream = null, wnode = null;
+const vad = {on: false, cnt: 0, off: 0, voiced: 0, floor: 0.004, pre: [], buf: []};
+const HALLU = /субтитр|продолжение следует|спасибо за просмотр|редактор|подписывайтесь|dimatorzok|teksting|undertekst|thanks for watching|amara\.org|takk for at du så/i;
+
+async function startMic() {
+  stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
+  actx = new (window.AudioContext || window.webkitAudioContext)();
+  const code = `class C extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.i=0}process(x){const c=x[0]&&x[0][0];if(c){for(let k=0;k<c.length;k++){this.b[this.i++]=c[k];if(this.i===1024){this.port.postMessage(this.b.slice(0));this.i=0}}}return true}}registerProcessor('cap',C)`;
+  await actx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], {type: 'application/javascript'})));
+  const src = actx.createMediaStreamSource(stream);
+  wnode = new AudioWorkletNode(actx, 'cap');
+  const mute = actx.createGain(); mute.gain.value = 0;
+  src.connect(wnode); wnode.connect(mute); mute.connect(actx.destination);
+  wnode.port.onmessage = ev => onChunk(ev.data);
+}
+function stopMic() {
+  try { stream?.getTracks().forEach(t => t.stop()); } catch {}
+  try { actx?.close(); } catch {}
+  stream = actx = wnode = null;
+  Object.assign(vad, {on: false, cnt: 0, off: 0, voiced: 0, pre: [], buf: []});
+}
+function onChunk(f) {
+  let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i];
+  const rms = Math.sqrt(s / f.length);
+  const ms = f.length / actx.sampleRate * 1000;
+  if (!running || speaking || performance.now() < tailUntil) {
+    if (vad.on) { vad.on = false; vad.buf = []; }
+    vad.pre = []; vad.cnt = 0; return;
+  }
+  const thr = Math.max(vad.floor * (1.6 + (10 - S.sens) * 0.5), 0.004 + (10 - S.sens) * 0.0025);
+  const loud = rms > thr;
+  if (!vad.on) {
+    if (!loud) vad.floor = Math.max(0.0015, vad.floor * 0.98 + rms * 0.02);
+    vad.pre.push(f); if (vad.pre.length > 16) vad.pre.shift();
+    vad.cnt = loud ? vad.cnt + 1 : 0;
+    orb.style.transform = '';
+    if (vad.cnt * ms >= 120) {
+      vad.on = true; vad.buf = vad.pre.slice(); vad.voiced = vad.cnt * ms; vad.off = 0;
+      if (!pending) setStatus('hear');
+    }
+  } else {
+    vad.buf.push(f);
+    if (loud) { vad.off = 0; vad.voiced += ms; } else vad.off += ms;
+    orb.style.transform = `scale(${1 + Math.min(0.15, rms * 3)})`;
+    if (vad.off >= S.pause * 1000 || vad.buf.length * ms > 30000) {
+      const chunks = vad.buf, voiced = vad.voiced, rate = actx.sampleRate;
+      vad.on = false; vad.buf = []; vad.pre = []; vad.cnt = 0; orb.style.transform = '';
+      if (voiced >= 300) enqueue(() => transcribeAndHandle(chunks, rate));
+      else if (!pending) setStatus('listen');
+    }
+  }
+}
+function toWav(chunks, rate) {
+  const len = chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(len);
+  let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const tr = 16000, ratio = rate / tr, n = Math.floor(len / ratio), pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * ratio), b = Math.min(len, Math.floor((i + 1) * ratio));
+    let sum = 0; for (let j = a; j < b; j++) sum += all[j];
+    const v = Math.max(-1, Math.min(1, sum / Math.max(1, b - a)));
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+  const w = (p, s) => { for (let i = 0; i < s.length; i++) d.setUint8(p + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); d.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true);
+  d.setUint32(24, tr, true); d.setUint32(28, tr * 2, true); d.setUint16(32, 2, true); d.setUint16(34, 16, true);
+  w(36, 'data'); d.setUint32(40, n * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return new Blob([buf], {type: 'audio/wav'});
+}
+async function transcribeAndHandle(chunks, rate) {
+  setStatus('work');
+  const fd = new FormData();
+  fd.append('file', toWav(chunks, rate), 'tale.wav');
+  fd.append('model', S.sttModel);
+  fd.append('prompt', 'Samtale mellom ein nordmann og ein russar. Разговор норвежца и русского.');
+  const whisper = /whisper/.test(S.sttModel);
+  fd.append('response_format', whisper ? 'verbose_json' : 'json');
+  const r = await openai('audio/transcriptions', {method: 'POST', body: fd});
+  const j = await r.json();
+  const text = (j.text || '').trim();
+  if (text.replace(/[\s.,!?…-]/g, '').length < 2 || HALLU.test(text)) return;
+  let src = hasCyr(text) ? 'ru' : 'no';
+  if (whisper && j.language) src = /russian|^ru/i.test(j.language) ? 'ru' : /norw|^n[ob]|^nn/i.test(j.language) ? 'no' : src;
+  await handle(text, src);
+}
+
+/* ---------- start / stopp ---------- */
+let wake = null;
+async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
+document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') { keepAwake(); if (S.mode === 'free') listenFree(); } });
+
+async function start() {
+  if (S.mode === 'openai' && !S.key) { openSettings(); toast('Legg inn OpenAI-nøkkel, eller vel Gratis-modus.'); return; }
+  if (S.mode === 'free' && !SR) { toast('Denne nettlesaren har ikkje talegjenkjenning. Bruk Chrome, Edge eller Safari – eller Automatisk-modus.', 7000); return; }
+  running = true;
+  // lås opp lyd med brukarens trykk
+  try { speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(' '), {volume: 0})); } catch {}
+  audio.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; audio.play().catch(() => {});
+  warmTranslators();
+  keepAwake();
+  if (S.mode === 'openai') {
+    try { await startMic(); } catch (e) { running = false; setStatus('idle'); toast('Fekk ikkje tilgang til mikrofonen: ' + e.message, 7000); return; }
+  }
+  setStatus('listen');
+  if (S.mode === 'free') listenFree();
+}
+function stop() {
+  running = false;
+  clearTimeout(restartT);
+  if (rec) { try { rec.abort(); } catch {} rec = null; }
+  stopMic();
+  try { speechSynthesis.cancel(); } catch {}
+  try { audio.pause(); } catch {}
+  try { wake?.release(); } catch {} wake = null;
+  interimText = ''; render();
+  setStatus('paused');
+}
+orb.onclick = () => running ? stop() : start();
+
+function force(lang) {
+  if (S.mode !== 'free') { toast('I automatisk modus blir språket oppdaga av seg sjølv.'); return; }
+  expected = lang;
+  if (rec) { try { rec.abort(); } catch {} } // onend startar på nytt med rett språk
+  setStatus(running ? 'listen' : 'idle');
+  if (running && !rec) listenFree();
+}
+$('pNo').onclick = () => force('no');
+$('pRu').onclick = () => force('ru');
+
+/* ---------- bordmodus ---------- */
+function applyTable() { $('app').classList.toggle('table', S.table); $('bTable').setAttribute('aria-pressed', S.table); render(); }
+$('bTable').onclick = () => { S.table = !S.table; save(); applyTable(); };
+
+/* ---------- innstillingsdialog ---------- */
+const dlg = $('dlg');
+const FIELDS = ['key', 'turns', 'speakOut', 'nn', 'rate', 'pause', 'sens', 'sttModel', 'mtModel', 'ttsModel', 'voice'];
+function fill() {
+  $('mFree').checked = S.mode === 'free'; $('mOpenai').checked = S.mode === 'openai';
+  for (const f of FIELDS) { const el = $(f); if (el.type === 'checkbox') el.checked = !!S[f]; else el.value = S[f]; }
+  dlg.classList.toggle('mode-openai', S.mode === 'openai');
+  updateVoiceInfo();
+}
+function openSettings() { fill(); dlg.showModal(); }
+$('bSet').onclick = openSettings;
+$('setForm').addEventListener('input', ev => {
+  const el = ev.target;
+  if (el.name === 'mode') {
+    const was = running; if (was) stop();
+    S.mode = el.value; lastLang = null;
+  } else if (FIELDS.includes(el.id)) {
+    S[el.id] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value.trim();
+  }
+  save(); fill();
+});
+$('bClear').onclick = () => { log = []; saveLog(); render(); dlg.close(); };
+$('bCopy').onclick = () => {
+  const txt = log.filter(e => !e.note).map(e => `[${fmtTime(e.ts)}] ${LANG[e.src].name}: ${e.text}\n→ ${e.tr}`).join('\n\n');
+  navigator.clipboard.writeText(txt).then(() => toast('Samtalen er kopiert.'), () => toast('Klarte ikkje å kopiere.'));
+};
+
+/* ---------- oppstart ---------- */
+if (location.protocol === 'http:' && !/^(localhost|127\.)/.test(location.hostname)) {
+  $('heroWarn').hidden = false;
+  $('heroWarn').textContent = 'Mikrofonen fungerer berre over https. Opne sida via https-adresse.';
+} else if (!SR && S.mode === 'free') {
+  $('heroWarn').hidden = false;
+  $('heroWarn').textContent = 'Denne nettlesaren manglar talegjenkjenning. Bruk Chrome, Edge eller Safari, eller vel Automatisk i innstillingane.';
+}
+applyTable();
+setStatus('idle');
+}
+</script>
+</body>
+</html>
