@@ -175,7 +175,8 @@ details .field{margin-top:10px}
       <div class="row"><label for="speakOut">Les opp omsetjinga</label><input type="checkbox" id="speakOut"></div>
       <div class="row"><label for="nn">Norsk tekst på nynorsk</label><input type="checkbox" id="nn"></div>
       <div class="row"><label for="rate">Talefart</label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
-      <div class="row openai-only"><label for="pause">Pause før omsetjing</label><input type="range" id="pause" min="0.4" max="2" step="0.1"></div>
+      <div class="row"><label for="pause">Pause før omsetjing: <output id="pauseVal"></output></label><input type="range" id="pause" min="0.5" max="5" step="0.25"></div>
+      <p class="hint">Kor lenge appen ventar etter at du har slutta å snakke, før han omset. Auk pausen om du blir avbroten midt i ein tanke.</p>
       <div class="row openai-only"><label for="sens">Mikrofonfølsemd</label><input type="range" id="sens" min="1" max="10" step="1"></div>
     </div>
 
@@ -220,18 +221,20 @@ details .field{margin-top:10px}
 {
 const $ = id => document.getElementById(id);
 const LANG = {
-  no: {name: 'Norsk', en: 'Norwegian', rec: 'nb-NO', tts: ['nb-NO', 'no-NO', 'nn-NO', 'nb', 'no', 'nn'], listen: 'Lyttar på norsk'},
+  no: {name: 'Norsk', en: 'Norwegian', rec: 'nb-NO', tts: ['nb-NO', 'no-NO', 'nn-NO', 'nb', 'no', 'nn'], listen: 'Lyttar på norsk', more: 'Snakk vidare – eller vent'},
   ru: {name: 'Русский', en: 'Russian', nn: 'russisk', code: 'RU', rec: 'ru-RU', tts: ['ru-RU', 'ru'],
     listen: 'Слушаю по-русски', listenShort: 'Слушаю', hear: 'Слышу …', work: 'Перевожу …', speak: 'Говорю …',
     ready: 'Готово', pause: 'Пауза', repeat: 'Повторите, пожалуйста', unclear: 'Неразборчиво – слушаю по-норвежски',
     you: 'Вы', other: 'Собеседник', empty: 'Говорите по-русски — я переведу на норвежский.',
     heroA: 'Говорите ', heroB: 'по-русски', heroP: 'Нажмите «Старт» один раз. Дальше всё автоматически: приложение слушает, переводит и озвучивает.',
+    more: 'Продолжайте – или подождите',
     prompt: 'Samtale mellom ein nordmann og ein russar. Разговор норвежца и русского.'},
   uk: {name: 'Українська', en: 'Ukrainian', nn: 'ukrainsk', code: 'UA', rec: 'uk-UA', tts: ['uk-UA', 'uk'],
     listen: 'Слухаю українською', listenShort: 'Слухаю', hear: 'Чую …', work: 'Перекладаю …', speak: 'Говорю …',
     ready: 'Готово', pause: 'Пауза', repeat: 'Повторіть, будь ласка', unclear: 'Нерозбірливо – слухаю норвезькою',
     you: 'Ви', other: 'Співрозмовник', empty: 'Говоріть українською — я перекладу норвезькою.',
     heroA: 'Говоріть ', heroB: 'українською', heroP: 'Натисніть «Старт» один раз. Далі все автоматично: застосунок слухає, перекладає й озвучує.',
+    more: 'Продовжуйте – або зачекайте',
     prompt: 'Samtale mellom ein nordmann og ein ukrainar. Розмова норвежця та українця.'}
 };
 // det andre språket i samtalen (russisk eller ukrainsk)
@@ -242,7 +245,7 @@ const other = l => l === 'no' ? fx() : 'no';
 const hasCyr = t => /[\u0400-\u04FF]/.test(t);
 
 /* ---------- innstillingar ---------- */
-const DEF = {lang: 'ru', mode: 'free', key: '', turns: true, speakOut: true, nn: true, rate: 1, pause: 0.8, sens: 5,
+const DEF = {lang: 'ru', mode: 'free', key: '', turns: true, speakOut: true, nn: true, rate: 1, pause: 1.5, sens: 5,
   sttModel: 'gpt-4o-transcribe', mtModel: 'gpt-4o-mini', ttsModel: 'gpt-4o-mini-tts', gender: 'auto', voiceM: 'onyx', voiceF: 'nova', table: false};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('tolk.s') || '{}')); } catch {}
@@ -286,6 +289,7 @@ function setStatus(kind, lang) {
   } else if (kind === 'hear') { orb.classList.add('hear', 'listen'); if (S.mode === 'free') orb.classList.add('lang-' + cls(expected)); txt = 'Høyrer … · ' + X().hear; label = ''; }
   else if (kind === 'work') { orb.classList.add('work'); if (lang) orb.classList.add('lang-' + cls(lang)); txt = 'Omset … · ' + X().work; label = ''; }
   else if (kind === 'speak') { orb.classList.add('speak', 'lang-' + cls(lang)); txt = lang === 'no' ? 'Snakkar …' : LANG[lang].speak; label = ''; }
+  else if (kind === 'wait') { orb.classList.add('listen', 'lang-' + cls(lang)); txt = LANG[lang].more; label = ''; }
   else if (kind === 'paused') { txt = 'Pause · ' + X().pause; label = 'Start'; }
   orb.textContent = label;
   orb.setAttribute('aria-label', running ? 'Pause' : 'Start');
@@ -533,6 +537,27 @@ function enqueue(fn) {
 /* ---------- gratis: nettlesaren si talegjenkjenning ---------- */
 let rec = null, restartT, srFails = 0;
 let freeF0 = [], pitchSusp = 0, pitchOff = false;
+// Det som er sagt, men ikkje omsett enno. Blir omsett når det har vore stille i S.pause sekund.
+let fbuf = '', fbufLang = null, fbufF0 = [], flushT = null;
+const freeIdle = () => fbuf ? setStatus('wait', fbufLang) : setStatus('listen');
+function flushFree() {
+  clearTimeout(flushT); flushT = null;
+  const t = fbuf.trim(), lang = fbufLang, f0 = fbufF0;
+  fbuf = ''; fbufLang = null; fbufF0 = [];
+  if (!t || !running) return;
+  dlog(`omset etter ${S.pause} s pause: «${t.slice(0, 40)}»`);
+  interimText = '';
+  if ((lang === 'no' && hasCyr(t)) || (lang !== 'no' && !hasCyr(t))) {
+    expected = other(lang);
+    log.push({note: lang === 'no' ? `Uklart – lyttar no på ${X().nn} · ${X().repeat}` : `${LANG[lang].unclear} · Prøv igjen`, ts: Date.now()});
+    render(); setStatus('listen');
+    if (rec) { try { rec.abort(); } catch {} } // startar på nytt med det andre språket
+    return;
+  }
+  const guess = guessGender(f0);
+  enqueue(() => handle(t, lang, guess));
+  if (rec) { try { rec.abort(); } catch {} } // ingen ny lytting før omsetjinga er lesen opp
+}
 function listenFree() {
   clearTimeout(restartT);
   if (!running || speaking || pending || rec || S.mode !== 'free') return;
@@ -540,8 +565,10 @@ function listenFree() {
   rec = r;
   r.lang = LANG[expected].rec; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   dlog('talegjenkjenning: startar (' + r.lang + ')');
-  for (const ev of ['start', 'audiostart', 'soundstart', 'speechstart', 'speechend', 'soundend', 'audioend', 'nomatch'])
-    r.addEventListener(ev, () => dlog('  hending: ' + ev));
+  try {
+    for (const ev of ['start', 'audiostart', 'soundstart', 'speechstart', 'speechend', 'soundend', 'audioend', 'nomatch'])
+      r.addEventListener(ev, () => dlog('  hending: ' + ev));
+  } catch {}
   let final = '', conf = 0, lang = expected;
   freeF0 = [];
   r.onresult = ev => {
@@ -552,8 +579,9 @@ function listenFree() {
       if (x.isFinal) { final += x[0].transcript; conf = x[0].confidence; } else interim += x[0].transcript;
     }
     dlog(`  resultat: ${final ? 'ferdig' : 'førebels'} ${(final || interim).length} teikn, sikkerheit ${conf.toFixed ? conf.toFixed(2) : conf}`);
-    if (orb.classList.contains('listen') && !orb.classList.contains('hear')) setStatus('hear');
-    showInterim((final + ' ' + interim).trim());
+    clearTimeout(flushT); flushT = null; // snakkar framleis: vent med å omsetje
+    if (!orb.classList.contains('hear')) setStatus('hear');
+    showInterim((fbuf + ' ' + final + ' ' + interim).trim());
   };
   r.onerror = ev => {
     dlog('  FEIL: ' + ev.error + (ev.message ? ' – ' + ev.message : ''));
@@ -572,24 +600,28 @@ function listenFree() {
     if (rec === r) rec = null;
     interimText = '';
     const t = final.trim();
-    if (t && running && !speaking) {
-      if ((lang === 'no' && hasCyr(t)) || (lang !== 'no' && !hasCyr(t)) || (conf > 0 && conf < 0.3)) {
+    if (t && running && !speaking && !(conf > 0 && conf < 0.3)) {
+      if (fbufLang && fbufLang !== lang) flushFree(); // språket vart bytt: omset det gamle først
+      fbuf += ' ' + t; fbufLang = lang; fbufF0.push(...freeF0);
+      showInterim(fbuf.trim());
+      if (!pending) { setStatus('wait', lang); restartT = setTimeout(listenFree, 30); }
+      clearTimeout(flushT); flushT = setTimeout(flushFree, S.pause * 1000);
+    } else {
+      if (t && conf > 0 && conf < 0.3 && !fbuf) { // svært usikker: truleg feil språk
         expected = other(lang);
         log.push({note: lang === 'no' ? `Uklart – lyttar no på ${X().nn} · ${X().repeat}` : `${LANG[lang].unclear} · Prøv igjen`, ts: Date.now()});
-        render(); setStatus('listen');
-        restartT = setTimeout(listenFree, 120);
-      } else { const guess = guessGender(freeF0); enqueue(() => handle(t, lang, guess)); }
-    } else {
+      }
+      if (fbuf) interimText = fbuf.trim();
       render();
       // Høyrde vi tale utan at talegjenkjenninga fekk noko? Då deler ho truleg ikkje mikrofonen.
       if (stream && freeF0.length > 25 && ++pitchSusp >= 2) disablePitch();
-      if (running && !speaking && !pending) { setStatus('listen'); restartT = setTimeout(listenFree, 120); }
+      if (running && !speaking && !pending) { freeIdle(); restartT = setTimeout(listenFree, 120); }
     }
   };
   try {
     const track = stream && stream.getAudioTracks()[0];
     if (track) { try { r.start(track); } catch { r.start(); } } else r.start();
-    setStatus('listen');
+    freeIdle();
   } catch (err) { dlog('  start feila: ' + (err && err.message)); rec = null; restartT = setTimeout(listenFree, 400); }
 }
 
@@ -774,6 +806,7 @@ async function start() {
 function stop() {
   if (running) dlog('Stopp');
   running = false;
+  clearTimeout(flushT); flushT = null; fbuf = ''; fbufLang = null; fbufF0 = [];
   clearTimeout(restartT);
   if (rec) { try { rec.abort(); } catch {} rec = null; }
   stopMic();
@@ -821,6 +854,7 @@ function fill() {
   $('mFree').checked = S.mode === 'free'; $('mOpenai').checked = S.mode === 'openai';
   $({auto: 'gA', m: 'gM', f: 'gF'}[S.gender] || 'gA').checked = true;
   for (const f of FIELDS) { const el = $(f); if (el.type === 'checkbox') el.checked = !!S[f]; else el.value = S[f]; }
+  $('pauseVal').textContent = String(S.pause).replace('.', ',') + ' s';
   dlg.classList.toggle('mode-openai', S.mode === 'openai');
   $('genderNote').hidden = !(S.mode === 'free' && S.gender === 'auto' && (ANDROID || pitchOff));
   updateVoiceInfo();

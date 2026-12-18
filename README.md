@@ -20,3 +20,7 @@ All norsk tekst blir skriven på nynorsk som standard. I Automatisk-modus skriv 
 ## Mann- eller kvinnestemme
 
 I innstillingane vel du stemma til opplesinga: **Automatisk**, **Mann** eller **Kvinne**. Automatisk måler stemmeleiet (grunntonen) til den som snakkar, og les opp med mannsstemme under om lag 165 Hz og kvinnestemme over. Det er ei gjetting som kan ta feil, til dømes for barn eller menn med lys stemme. I Automatisk-modus blir OpenAI-stemmene onyx (mann) og nova (kvinne) brukte; dei kan endrast under Avansert. I Gratis-modus vel appen ei nettlesarstemme med rett kjønn når han kjenner henne att på namnet, og justerer elles tonehøgda. På Android kan ikkje Gratis-modus måle stemmeleiet, fordi telefonen si taleteneste treng mikrofonen åleine; vel då Mann eller Kvinne, eller bruk Automatisk-modus.
+
+## Pause før omsetjing
+
+I innstillingane vel du kor lenge appen ventar etter at du har slutta å snakke, før han omset (0,5–5 sekund, standard 1,5). Byrjar du å snakke igjen før pausen er over, blir det nye lagt til, og alt blir omsett samla. Auk pausen om du blir avbroten midt i ein tanke.
