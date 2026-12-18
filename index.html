@@ -153,6 +153,8 @@ details .field{margin-top:10px}
       </div>
     </div>
 
+    <p class="hint" id="setWarn" hidden style="color:var(--no);font-size:15px">Talegjenkjenninga i denne nettlesaren fungerer ikkje. Vivaldi, Brave og Opera har ikkje tenesta som Gratis-modus treng. Vel <b>Automatisk</b> her, eller opne sida i Chrome, Edge eller Safari.</p>
+
     <div class="field openai-only">
       <label for="key"><b>OpenAI API-nøkkel</b></label>
       <input id="key" type="password" autocomplete="off" placeholder="sk-…">
@@ -453,9 +455,9 @@ function listenFree() {
     showInterim((final + ' ' + interim).trim());
   };
   r.onerror = ev => {
-    if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { stop(); toast('Mikrofonen er blokkert. Gje løyve i nettlesaren og prøv igjen.', 7000); }
+    if (ev.error === 'not-allowed') { stop(); toast('Mikrofonen er blokkert, eller nettlesaren tillèt ikkje talegjenkjenning. Gje løyve til mikrofonen, eller bruk Automatisk-modus.', 9000); }
+    else if (ev.error === 'network' || ev.error === 'service-not-allowed') srUnsupported();
     else if (ev.error === 'language-not-supported') { toast(`Nettlesaren støttar ikkje talegjenkjenning på ${LANG[lang].name}.`, 7000); }
-    else if (ev.error === 'network') toast('Talegjenkjenninga treng nettilgang.');
   };
   r.onend = () => {
     if (rec === r) rec = null;
@@ -474,6 +476,13 @@ function listenFree() {
     }
   };
   try { r.start(); setStatus('listen'); } catch { rec = null; restartT = setTimeout(listenFree, 400); }
+}
+
+function srUnsupported() {
+  if (!navigator.onLine) { toast('Talegjenkjenninga treng nettilgang.'); return; }
+  stop();
+  $('setWarn').hidden = false;
+  openSettings();
 }
 
 /* ---------- automatisk: VAD + OpenAI ---------- */
