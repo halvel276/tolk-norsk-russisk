@@ -6,9 +6,13 @@ Opne appen: https://halvel276.github.io/tolk-norsk-russisk/
 
 ## Modusar
 
-- **Gratis:** bruker talegjenkjenninga i nettlesaren (Chrome, Edge eller Safari). Appen byter språk etter kvar replikk. Trykk NO eller RU for å velje språk sjølv.
+- **Gratis:** bruker talegjenkjenninga i nettlesaren (Chrome, Edge eller Safari; ikkje Vivaldi, Brave eller Opera). Appen byter språk etter kvar replikk. Trykk NO eller RU for å velje språk sjølv.
 - **Automatisk:** OpenAI kjenner att språket sjølv. Krev ein OpenAI API-nøkkel, som berre blir lagra i nettlesaren din.
 
 **Bordmodus** deler skjermen i to, med den russiske halvdelen opp ned, så telefonen kan liggje på bordet mellom dykk.
 
 Mikrofonen fungerer berre over https.
+
+## Nynorsk
+
+All norsk tekst blir skriven på nynorsk som standard. I Automatisk-modus skriv omsetjingsmodellen nynorsk direkte. I Gratis-modus blir bokmål gjort om til nynorsk med [Apertium](https://apertium.org). Du kan slå det av i innstillingane.

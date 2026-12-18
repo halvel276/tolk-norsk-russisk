@@ -168,7 +168,7 @@ details .field{margin-top:10px}
 
     <div>
       <div class="row"><label for="speakOut">Les opp omsetjinga</label><input type="checkbox" id="speakOut"></div>
-      <div class="row openai-only"><label for="nn">Skriv norsk på nynorsk</label><input type="checkbox" id="nn"></div>
+      <div class="row"><label for="nn">Norsk tekst på nynorsk</label><input type="checkbox" id="nn"></div>
       <div class="row"><label for="rate">Talefart</label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
       <div class="row openai-only"><label for="pause">Pause før omsetjing</label><input type="range" id="pause" min="0.4" max="2" step="0.1"></div>
       <div class="row openai-only"><label for="sens">Mikrofonfølsemd</label><input type="range" id="sens" min="1" max="10" step="1"></div>
@@ -265,7 +265,7 @@ function render() {
     tr.lang = e.src === 'no' ? 'ru' : 'nn';
     tr.textContent = e.tr || (e.err ? '' : 'Omset … · Перевожу …');
     const orig = document.createElement('div'); orig.className = 'orig'; orig.lang = e.src === 'no' ? 'nn' : 'ru';
-    orig.textContent = e.text;
+    orig.textContent = e.shown || e.text;
     el.append(tag, tr, orig);
     if (e.err) { const er = document.createElement('div'); er.className = 'err'; er.textContent = e.err; el.append(er); }
     box.append(el);
@@ -288,7 +288,7 @@ function renderHalves() {
       const w = document.createElement('div'); w.className = 'who';
       w.textContent = reader === 'ru' ? (own ? 'Вы' : 'Собеседник') : (own ? 'Du' : 'Den andre');
       const l = document.createElement('div'); l.className = 'line' + (i < items.length - 1 ? ' old' : '');
-      l.textContent = own ? e.text : (e.tr || '…');
+      l.textContent = own ? (e.shown || e.text) : (e.tr || '…');
       h.append(w, l);
     });
   }
@@ -316,7 +316,20 @@ async function chromeTranslator(src, tgt) {
 }
 function warmTranslators() { if (S.mode === 'free') { chromeTranslator('no', 'ru'); chromeTranslator('ru', 'no'); } }
 
+// Bokmål → nynorsk med Apertium (open kjeldekode, same motor som mange norske tenester bruker)
+async function toNynorsk(text) {
+  const r = await fetch('https://apertium.org/apy/translate?markUnknown=no&langpair=nob%7Cnno&q=' + encodeURIComponent(text));
+  const j = await r.json();
+  const t = j.responseData && j.responseData.translatedText;
+  if (!t) throw new Error('Apertium svara ikkje');
+  return t;
+}
 async function translateFree(text, src, tgt) {
+  const out = await translateFreeRaw(text, src, tgt);
+  if (tgt === 'no' && S.nn) { try { return await toNynorsk(out); } catch {} }
+  return out;
+}
+async function translateFreeRaw(text, src, tgt) {
   try { const t = await chromeTranslator(src, tgt); if (t) return await t.translate(text); } catch {}
   try {
     const r = await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src}&tl=${tgt}&dt=t&q=${encodeURIComponent(text)}`);
@@ -392,7 +405,7 @@ function speakBrowser(text, lang) {
 const audio = new Audio();
 async function speakAI(text, lang) {
   const body = {model: S.ttsModel, voice: S.voice, input: text, response_format: 'mp3'};
-  if (/4o/.test(S.ttsModel)) body.instructions = `Speak naturally and clearly in ${LANG[lang].en}${lang === 'no' ? ' with a Norwegian accent' : ''}, like a friendly interpreter.`;
+  if (/4o/.test(S.ttsModel)) body.instructions = `Speak naturally and clearly in ${LANG[lang].en}${lang === 'no' ? ' with a Norwegian accent. The text is Nynorsk: pronounce Nynorsk words naturally, e.g. \'eg\', \'ikkje\', \'kva\'' : ''}, like a friendly interpreter.`;
   else body.speed = S.rate;
   const r = await openai('audio/speech', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
   const url = URL.createObjectURL(await r.blob());
@@ -418,6 +431,7 @@ async function handle(text, src) {
   lastLang = src;
   const e = {src, text, tr: '', ts: Date.now()};
   log.push(e); render();
+  if (src === 'no' && S.nn) toNynorsk(text).then(t => { if (t && t !== text) { e.shown = t; render(); saveLog(); } }).catch(() => {});
   setStatus('work', src);
   try {
     e.tr = await translate(text, src, tgt);
@@ -644,7 +658,7 @@ $('setForm').addEventListener('input', ev => {
 });
 $('bClear').onclick = () => { log = []; saveLog(); render(); dlg.close(); };
 $('bCopy').onclick = () => {
-  const txt = log.filter(e => !e.note).map(e => `[${fmtTime(e.ts)}] ${LANG[e.src].name}: ${e.text}\n→ ${e.tr}`).join('\n\n');
+  const txt = log.filter(e => !e.note).map(e => `[${fmtTime(e.ts)}] ${LANG[e.src].name}: ${e.shown || e.text}\n→ ${e.tr}`).join('\n\n');
   navigator.clipboard.writeText(txt).then(() => toast('Samtalen er kopiert.'), () => toast('Klarte ikkje å kopiere.'));
 };
 
