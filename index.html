@@ -451,7 +451,7 @@ function enqueue(fn) {
 }
 
 /* ---------- gratis: nettlesaren si talegjenkjenning ---------- */
-let rec = null, restartT;
+let rec = null, restartT, srFails = 0;
 function listenFree() {
   clearTimeout(restartT);
   if (!running || speaking || pending || rec || S.mode !== 'free') return;
@@ -460,6 +460,7 @@ function listenFree() {
   r.lang = LANG[expected].rec; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   let final = '', conf = 0, lang = expected;
   r.onresult = ev => {
+    srFails = 0;
     let interim = '';
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const x = ev.results[i];
@@ -470,7 +471,11 @@ function listenFree() {
   };
   r.onerror = ev => {
     if (ev.error === 'not-allowed') { stop(); toast('Mikrofonen er blokkert, eller nettlesaren tillèt ikkje talegjenkjenning. Gje løyve til mikrofonen, eller bruk Automatisk-modus.', 9000); }
-    else if (ev.error === 'network' || ev.error === 'service-not-allowed') srUnsupported();
+    else if (ev.error === 'network' || ev.error === 'service-not-allowed') {
+      srFails++;
+      if (ev.error === 'network' && srFails < 2) return; // prøv éin gong til: onend startar på nytt
+      srUnsupported(ev.error);
+    }
     else if (ev.error === 'language-not-supported') { toast(`Nettlesaren støttar ikkje talegjenkjenning på ${LANG[lang].name}.`, 7000); }
   };
   r.onend = () => {
@@ -492,9 +497,16 @@ function listenFree() {
   try { r.start(); setStatus('listen'); } catch { rec = null; restartT = setTimeout(listenFree, 400); }
 }
 
-function srUnsupported() {
+function srUnsupported(code) {
   if (!navigator.onLine) { toast('Talegjenkjenninga treng nettilgang.'); return; }
   stop();
+  srFails = 0;
+  const ua = navigator.userAgent;
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  $('setWarn').textContent = ios
+    ? 'Talegjenkjenninga fungerer ikkje her. På iPhone og iPad fungerer Gratis-modus berre i Safari, og Siri og diktering må vere slått på (Innstillingar → Siri, og Innstillingar → Generelt → Tastatur → Diktering). Du kan òg velje Automatisk her.'
+    : 'Talegjenkjenninga svarar ikkje. Det skjer i Vivaldi, Brave og Opera, i Chromium utan Google-tenester og når VPN eller brannmur stengjer for Google si taleteneste. Prøv Google Chrome eller Edge utan VPN, eller vel Automatisk her.';
+  $('setWarn').textContent += ` (Feilkode: ${code})`;
   $('setWarn').hidden = false;
   openSettings();
 }
