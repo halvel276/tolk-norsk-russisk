@@ -187,6 +187,7 @@ details .field{margin-top:10px}
         <label><input type="radio" name="gender" value="f" id="gF"><b>Kvinne</b><small>Alltid kvinne</small></label>
       </div>
       <p class="hint" style="margin-top:8px">Automatisk gjettar ut frå kor lys eller mørk stemma til den som snakkar er. Det kan ta feil, til dømes for barn eller menn med lys stemme.</p>
+      <p class="hint" id="genderNote" hidden style="color:var(--no)">I Gratis-modus på Android kan ikkje appen måle stemmeleiet, fordi telefonen si taleteneste treng mikrofonen åleine. Automatisk les då opp med kvinnestemme. Vel Mann eller Kvinne, eller bruk Automatisk-modus øvst.</p>
     </div>
 
     <details class="openai-only">
@@ -248,6 +249,9 @@ const saveLog = () => { try { localStorage.setItem('tolk.log', JSON.stringify(lo
 let running = false, speaking = false, expected = 'no', tailUntil = 0;
 let queue = Promise.resolve(), pending = 0;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+// På Android tek telefonen si taleteneste heile mikrofonen. Opnar sida han samtidig, får talegjenkjenninga ingen lyd.
+const ANDROID = /Android/i.test(navigator.userAgent);
+const canPitchFree = () => !ANDROID && !pitchOff;
 
 /* ---------- UI ---------- */
 const orb = $('orb'), statusEl = $('status');
@@ -733,7 +737,7 @@ async function start() {
   keepAwake();
   if (S.mode === 'openai') {
     try { await startMic(); } catch (e) { running = false; setStatus('idle'); toast('Fekk ikkje tilgang til mikrofonen: ' + e.message, 7000); return; }
-  } else if (S.gender === 'auto' && !pitchOff) {
+  } else if (S.gender === 'auto' && canPitchFree()) {
     try { await startMic(); } catch {} // utan mikrofon til stemmeleie går appen vidare med standardstemme
   }
   setStatus('listen');
@@ -789,6 +793,7 @@ function fill() {
   $({auto: 'gA', m: 'gM', f: 'gF'}[S.gender] || 'gA').checked = true;
   for (const f of FIELDS) { const el = $(f); if (el.type === 'checkbox') el.checked = !!S[f]; else el.value = S[f]; }
   dlg.classList.toggle('mode-openai', S.mode === 'openai');
+  $('genderNote').hidden = !(S.mode === 'free' && S.gender === 'auto' && (ANDROID || pitchOff));
   updateVoiceInfo();
 }
 function openSettings() { fill(); dlg.showModal(); }
@@ -800,7 +805,7 @@ $('setForm').addEventListener('input', ev => {
     S.mode = el.value; lastLang = null;
   } else if (el.name === 'gender') {
     S.gender = el.value;
-    if (running && S.mode === 'free' && S.gender === 'auto' && !stream && !pitchOff) startMic().catch(() => {});
+    if (running && S.mode === 'free' && S.gender === 'auto' && !stream && canPitchFree()) startMic().catch(() => {});
   } else if (FIELDS.includes(el.id)) {
     S[el.id] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value.trim();
   }
