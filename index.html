@@ -201,6 +201,13 @@ details .field{margin-top:10px}
 
     <p class="hint" id="voiceInfo"></p>
 
+    <details id="diagBox">
+      <summary>Feilsøking</summary>
+      <p class="hint">Viser kva talegjenkjenninga og mikrofonen gjer, steg for steg. Trykk Start, snakk litt, og kopier loggen hit om noko ikkje fungerer.</p>
+      <pre id="diag" style="white-space:pre-wrap;font-size:13px;max-height:40vh;overflow:auto;background:var(--card);border-radius:10px;padding:10px;margin:8px 0"></pre>
+      <button class="btn" type="button" id="bDiag">Kopier feilsøkingsloggen</button>
+    </details>
+
     <div class="btns">
       <button class="btn primary" value="ok">Ferdig</button>
       <button class="btn" type="button" id="bCopy">Kopier samtalen</button>
@@ -249,6 +256,14 @@ const saveLog = () => { try { localStorage.setItem('tolk.log', JSON.stringify(lo
 let running = false, speaking = false, expected = 'no', tailUntil = 0;
 let queue = Promise.resolve(), pending = 0;
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+/* ---------- feilsøkingslogg ---------- */
+const diag = [], t0 = performance.now();
+function dlog(m) {
+  diag.push(((performance.now() - t0) / 1000).toFixed(1).padStart(6) + 's  ' + m);
+  if (diag.length > 150) diag.shift();
+  const el = document.getElementById('diag');
+  if (el && document.getElementById('diagBox').open) el.textContent = diag.join('\n');
+}
 // På Android tek telefonen si taleteneste heile mikrofonen. Opnar sida han samtidig, får talegjenkjenninga ingen lyd.
 const ANDROID = /Android/i.test(navigator.userAgent);
 const canPitchFree = () => !ANDROID && !pitchOff;
@@ -524,6 +539,9 @@ function listenFree() {
   const r = new SR();
   rec = r;
   r.lang = LANG[expected].rec; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  dlog('talegjenkjenning: startar (' + r.lang + ')');
+  for (const ev of ['start', 'audiostart', 'soundstart', 'speechstart', 'speechend', 'soundend', 'audioend', 'nomatch'])
+    r.addEventListener(ev, () => dlog('  hending: ' + ev));
   let final = '', conf = 0, lang = expected;
   freeF0 = [];
   r.onresult = ev => {
@@ -533,10 +551,13 @@ function listenFree() {
       const x = ev.results[i];
       if (x.isFinal) { final += x[0].transcript; conf = x[0].confidence; } else interim += x[0].transcript;
     }
+    dlog(`  resultat: ${final ? 'ferdig' : 'førebels'} ${(final || interim).length} teikn, sikkerheit ${conf.toFixed ? conf.toFixed(2) : conf}`);
     if (orb.classList.contains('listen') && !orb.classList.contains('hear')) setStatus('hear');
     showInterim((final + ' ' + interim).trim());
   };
   r.onerror = ev => {
+    dlog('  FEIL: ' + ev.error + (ev.message ? ' – ' + ev.message : ''));
+    if (!['no-speech', 'aborted', 'not-allowed', 'network', 'service-not-allowed', 'language-not-supported'].includes(ev.error)) toast('Talegjenkjenninga melde feil: ' + ev.error);
     if (ev.error === 'not-allowed') { stop(); toast('Mikrofonen er blokkert, eller nettlesaren tillèt ikkje talegjenkjenning. Gje løyve til mikrofonen, eller bruk Automatisk-modus.', 9000); }
     else if (ev.error === 'network' || ev.error === 'service-not-allowed') {
       srFails++;
@@ -547,6 +568,7 @@ function listenFree() {
     else if (ev.error === 'language-not-supported') { toast(`Nettlesaren støttar ikkje talegjenkjenning på ${LANG[lang].name}.`, 7000); }
   };
   r.onend = () => {
+    dlog('  slutt' + (final ? ': «' + final.trim().slice(0, 40) + '»' : ' utan tekst'));
     if (rec === r) rec = null;
     interimText = '';
     const t = final.trim();
@@ -568,7 +590,7 @@ function listenFree() {
     const track = stream && stream.getAudioTracks()[0];
     if (track) { try { r.start(track); } catch { r.start(); } } else r.start();
     setStatus('listen');
-  } catch { rec = null; restartT = setTimeout(listenFree, 400); }
+  } catch (err) { dlog('  start feila: ' + (err && err.message)); rec = null; restartT = setTimeout(listenFree, 400); }
 }
 
 function disablePitch() {
@@ -599,6 +621,7 @@ const vad = {on: false, cnt: 0, off: 0, voiced: 0, floor: 0.004, pre: [], buf: [
 const HALLU = /субтитр|продолжение следует|спасибо за просмотр|редактор|подписывайтесь|dimatorzok|teksting|undertekst|thanks for watching|amara\.org|takk for at du så|субтитри|дякую за перегляд|підписуйтесь|продовження/i;
 
 async function startMic() {
+  dlog('mikrofon: opnar (' + S.mode + ')');
   stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}});
   actx = new (window.AudioContext || window.webkitAudioContext)();
   const code = `class C extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1024);this.i=0}process(x){const c=x[0]&&x[0][0];if(c){for(let k=0;k<c.length;k++){this.b[this.i++]=c[k];if(this.i===1024){this.port.postMessage(this.b.slice(0));this.i=0}}}return true}}registerProcessor('cap',C)`;
@@ -610,6 +633,7 @@ async function startMic() {
   wnode.port.onmessage = ev => onChunk(ev.data);
 }
 function stopMic() {
+  if (stream) dlog('mikrofon: lukkar');
   try { stream?.getTracks().forEach(t => t.stop()); } catch {}
   try { actx?.close(); } catch {}
   stream = actx = wnode = null; pPrev = null;
@@ -727,6 +751,10 @@ async function keepAwake() { try { wake = await navigator.wakeLock?.request('scr
 document.addEventListener('visibilitychange', () => { if (running && document.visibilityState === 'visible') { keepAwake(); if (S.mode === 'free') listenFree(); } });
 
 async function start() {
+  dlog(`Start · modus ${S.mode} · språk no/${fx()} · stemme ${S.gender}`);
+  dlog('  nettlesar: ' + navigator.userAgent);
+  dlog('  talegjenkjenning: ' + (window.SpeechRecognition ? 'SpeechRecognition' : window.webkitSpeechRecognition ? 'webkitSpeechRecognition' : 'manglar') + ' · stemmer i nettlesaren: ' + voices.length);
+  try { navigator.permissions?.query({name: 'microphone'}).then(p => dlog('  mikrofonløyve: ' + p.state), () => {}); } catch {}
   if (S.mode === 'openai' && !S.key) { openSettings(); toast('Legg inn OpenAI-nøkkel, eller vel Gratis-modus.'); return; }
   if (S.mode === 'free' && !SR) { toast('Denne nettlesaren har ikkje talegjenkjenning. Bruk Chrome, Edge eller Safari – eller Automatisk-modus.', 7000); return; }
   running = true;
@@ -744,6 +772,7 @@ async function start() {
   if (S.mode === 'free') listenFree();
 }
 function stop() {
+  if (running) dlog('Stopp');
   running = false;
   clearTimeout(restartT);
   if (rec) { try { rec.abort(); } catch {} rec = null; }
@@ -812,6 +841,8 @@ $('setForm').addEventListener('input', ev => {
   save(); fill();
 });
 $('bClear').onclick = () => { log = []; saveLog(); render(); dlg.close(); };
+$('diagBox').addEventListener('toggle', () => { $('diag').textContent = diag.join('\n') || 'Tomt. Trykk Start og prøv å snakke.'; });
+$('bDiag').onclick = () => navigator.clipboard.writeText(diag.join('\n')).then(() => toast('Loggen er kopiert.'), () => toast('Klarte ikkje å kopiere.'));
 $('bCopy').onclick = () => {
   const txt = log.filter(e => !e.note).map(e => `[${fmtTime(e.ts)}] ${LANG[e.src].name}: ${e.shown || e.text}\n→ ${e.tr}`).join('\n\n');
   navigator.clipboard.writeText(txt).then(() => toast('Samtalen er kopiert.'), () => toast('Klarte ikkje å kopiere.'));
