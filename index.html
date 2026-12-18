@@ -23,6 +23,7 @@ button{cursor:pointer}
 header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
 header h1{font-size:18px;font-weight:700;margin:0;flex:1;line-height:1.2}
 header h1 span{color:var(--mute);font-weight:500}
+@media(max-width:520px){header{flex-wrap:wrap;row-gap:10px}header select{order:3;flex:1 1 100%}}
 header select{height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 10px;font-size:16px;font-weight:600;color:var(--fx)}
 .icon{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:none;display:grid;place-items:center}
 .icon svg{width:22px;height:22px}
@@ -108,7 +109,7 @@ details .field{margin-top:10px}
 <div class="app" id="app">
   <header>
     <h1>Tolk <span>norsk ⇄</span></h1>
-    <select id="lang" aria-label="Språk · Мова · Язык"><option value="ru">Русский</option><option value="uk">Українська</option></select>
+    <select id="lang" aria-label="Språk · Мова · Язык"><option value="ru">Русский · russisk</option><option value="uk">Українська · ukrainsk</option></select>
     <button class="icon" id="bTable" title="Bordmodus: telefonen ligg mellom dykk" aria-label="Bordmodus">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 12h14"/></svg>
     </button>
