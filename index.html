@@ -503,7 +503,10 @@ function srUnsupported(code) {
   srFails = 0;
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  $('setWarn').textContent = ios
+  const android = /Android/.test(ua);
+  $('setWarn').textContent = android
+    ? 'Talegjenkjenninga i telefonen svarar ikkje. På Android bruker alle nettlesarar telefonen si eiga taleteneste frå Google. Sjekk at Google-appen er slått på og oppdatert, at Google er vald som taleteneste i innstillingane (under System → Språk), at Chrome har lov til å bruke mikrofonen, og at ingen VPN eller reklameblokkering via privat DNS er på. Du kan òg velje Automatisk her.'
+    : ios
     ? 'Talegjenkjenninga fungerer ikkje her. På iPhone og iPad fungerer Gratis-modus berre i Safari, og Siri og diktering må vere slått på (Innstillingar → Siri, og Innstillingar → Generelt → Tastatur → Diktering). Du kan òg velje Automatisk her.'
     : 'Talegjenkjenninga svarar ikkje. Det skjer i Vivaldi, Brave og Opera, i Chromium utan Google-tenester og når VPN eller brannmur stengjer for Google si taleteneste. Prøv Google Chrome eller Edge utan VPN, eller vel Automatisk her.';
   $('setWarn').textContent += ` (Feilkode: ${code})`;
