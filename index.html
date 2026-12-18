@@ -85,6 +85,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .set h2{margin:0;font-size:22px}
 .set h3{margin:0 0 6px;font-size:15px}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg.three{grid-template-columns:repeat(3,minmax(0,1fr))}.seg.three label{padding:10px 8px}
+@media(max-width:460px){.seg.three{grid-template-columns:1fr}.seg.three label{display:flex;gap:8px;align-items:baseline}.seg.three b{flex:none}}
 .seg label{border:2px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;display:block}
 .seg label:has(input:checked){border-color:var(--ink)}
 .seg input{position:absolute;opacity:0}
@@ -177,13 +179,23 @@ details .field{margin-top:10px}
       <div class="row openai-only"><label for="sens">Mikrofonfølsemd</label><input type="range" id="sens" min="1" max="10" step="1"></div>
     </div>
 
+    <div>
+      <h3>Stemme ved opplesing</h3>
+      <div class="seg three">
+        <label><input type="radio" name="gender" value="auto" id="gA"><b>Automatisk</b><small>Same som den som snakkar</small></label>
+        <label><input type="radio" name="gender" value="m" id="gM"><b>Mann</b><small>Alltid mann</small></label>
+        <label><input type="radio" name="gender" value="f" id="gF"><b>Kvinne</b><small>Alltid kvinne</small></label>
+      </div>
+      <p class="hint" style="margin-top:8px">Automatisk gjettar ut frå kor lys eller mørk stemma til den som snakkar er. Det kan ta feil, til dømes for barn eller menn med lys stemme.</p>
+    </div>
+
     <details class="openai-only">
-      <summary>Avansert (modellar og stemme)</summary>
+      <summary>Avansert (modellar og stemmer)</summary>
       <div class="field"><label for="sttModel">Talegjenkjenning</label><input id="sttModel"></div>
       <div class="field"><label for="mtModel">Omsetjing</label><input id="mtModel"></div>
       <div class="field"><label for="ttsModel">Opplesing</label><input id="ttsModel"></div>
-      <div class="field"><label for="voice">Stemme</label>
-        <select id="voice"><option>alloy</option><option>ash</option><option>coral</option><option>echo</option><option>fable</option><option>nova</option><option>onyx</option><option>sage</option><option>shimmer</option></select></div>
+      <div class="field"><label for="voiceM">Mannsstemme</label><select id="voiceM"><option>alloy</option><option>ash</option><option>ballad</option><option>coral</option><option>echo</option><option>fable</option><option>nova</option><option>onyx</option><option>sage</option><option>shimmer</option><option>verse</option></select></div>
+      <div class="field"><label for="voiceF">Kvinnestemme</label><select id="voiceF"><option>alloy</option><option>ash</option><option>ballad</option><option>coral</option><option>echo</option><option>fable</option><option>nova</option><option>onyx</option><option>sage</option><option>shimmer</option><option>verse</option></select></div>
     </details>
 
     <p class="hint" id="voiceInfo"></p>
@@ -223,7 +235,7 @@ const hasCyr = t => /[\u0400-\u04FF]/.test(t);
 
 /* ---------- innstillingar ---------- */
 const DEF = {lang: 'ru', mode: 'free', key: '', turns: true, speakOut: true, nn: true, rate: 1, pause: 0.8, sens: 5,
-  sttModel: 'gpt-4o-transcribe', mtModel: 'gpt-4o-mini', ttsModel: 'gpt-4o-mini-tts', voice: 'alloy', table: false};
+  sttModel: 'gpt-4o-transcribe', mtModel: 'gpt-4o-mini', ttsModel: 'gpt-4o-mini-tts', gender: 'auto', voiceM: 'onyx', voiceF: 'nova', table: false};
 let S = {...DEF};
 try { Object.assign(S, JSON.parse(localStorage.getItem('tolk.s') || '{}')); } catch {}
 const save = () => { try { localStorage.setItem('tolk.s', JSON.stringify(S)); } catch {} };
@@ -278,7 +290,7 @@ function render() {
     const tgt = e.tgt || (e.src === 'no' ? 'ru' : 'no');
     const tag = document.createElement('div'); tag.className = 'tag';
     const nm = document.createElement('span'); nm.textContent = e.src === 'no' ? 'Norsk → ' + LANG[tgt].name.toLowerCase() : LANG[e.src].name + ' → norsk';
-    const tm = document.createElement('time'); tm.textContent = fmtTime(e.ts);
+    const tm = document.createElement('time'); tm.textContent = fmtTime(e.ts) + (e.g ? ' · ' + (e.g === 'm' ? 'mann' : 'kvinne') : '');
     tag.append(nm, tm);
     const tr = document.createElement('div'); tr.className = 'tr' + (e.tr ? '' : ' wait');
     tr.lang = tgt === 'no' ? 'nn' : tgt;
@@ -390,30 +402,50 @@ const translate = (text, src, tgt) => S.mode === 'openai' && S.key ? translateAI
 let voices = [];
 function loadVoices() { voices = speechSynthesis.getVoices(); updateVoiceInfo(); }
 if ('speechSynthesis' in self) { loadVoices(); speechSynthesis.addEventListener?.('voiceschanged', loadVoices); }
-function pickVoice(lang) {
+// Nettlesarstemmer seier ikkje kva kjønn dei har, så vi kjenner dei att på namnet.
+const MALE = /\b(male|mann|jon|finn|henrik|magnus|pavel|dmitry|dmitri|yuri|maxim|ostap|ivan|andrei)\b|мужск/i;
+const FEMALE = /\b(female|kvinne|nora|pernille|iselin|hulda|milena|irina|svetlana|dariya|katya|polina|lesya|anna|ekaterina|tatyana)\b|женск|^google/i;
+function voiceGender(v) { return !v ? null : MALE.test(v.name) ? 'm' : FEMALE.test(v.name) ? 'f' : null; }
+function pickVoice(lang, g) {
+  const best = l => l.find(v => /google|natural|neural|premium|enhanced/i.test(v.name)) || l[0];
   for (const code of LANG[lang].tts) {
     const c = code.toLowerCase();
     const m = voices.filter(v => v.lang.toLowerCase().replace('_', '-') === c || v.lang.toLowerCase().startsWith(c + '-'));
-    if (m.length) return m.find(v => /google|natural|neural|premium|enhanced/i.test(v.name)) || m[0];
+    if (!m.length) continue;
+    if (g) {
+      const same = m.filter(v => voiceGender(v) === g);
+      if (same.length) return best(same);
+      const unknown = m.filter(v => !voiceGender(v));
+      if (unknown.length) return best(unknown);
+    }
+    return best(m);
   }
   return null;
 }
 function updateVoiceInfo() {
   if (S.mode === 'openai' && S.key) { $('voiceInfo').textContent = 'Opplesing med OpenAI-stemme.'; return; }
-  const n = pickVoice('no'), r = pickVoice(fx());
-  const miss = [!n && 'norsk', !r && X().nn].filter(Boolean);
+  const nm = l => l === 'no' ? 'Norsk' : X().nn[0].toUpperCase() + X().nn.slice(1);
+  const miss = ['no', fx()].filter(l => !pickVoice(l)).map(l => nm(l).toLowerCase());
+  const line = l => {
+    const f = pickVoice(l, 'f'), m = pickVoice(l, 'm');
+    const fs = voiceGender(f) === 'm' ? 'lysare tone på ' + f.name : f.name;
+    const ms = voiceGender(m) === 'm' ? m.name : 'mørkare tone på ' + m.name;
+    return `${nm(l)}: kvinne – ${fs}; mann – ${ms}.`;
+  };
   $('voiceInfo').textContent = miss.length
     ? `Fann ikkje stemme for ${miss.join(' og ')} i nettlesaren. Installer språkpakke/tale i operativsystemet, eller bruk Automatisk-modus.`
-    : `Stemmer: ${n.name} (norsk), ${r.name} (${X().nn}).`;
+    : `Stemmer i nettlesaren. ${line('no')} ${line(fx())}`;
 }
-function speakBrowser(text, lang) {
+function speakBrowser(text, lang, g) {
   return new Promise(res => {
     if (!('speechSynthesis' in self)) return res();
     const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice(lang);
+    const v = pickVoice(lang, g), vg = voiceGender(v);
     if (v) u.voice = v;
     u.lang = v ? v.lang : LANG[lang].rec;
     u.rate = S.rate;
+    // finst det ikkje stemme av rett kjønn, blir tonehøgda justert i staden
+    u.pitch = g === 'm' ? (vg === 'm' ? 1 : 0.72) : g === 'f' && vg === 'm' ? 1.3 : 1;
     let done = false;
     const fin = () => { if (!done) { done = true; clearTimeout(t); res(); } };
     u.onend = fin; u.onerror = fin;
@@ -423,8 +455,8 @@ function speakBrowser(text, lang) {
   });
 }
 const audio = new Audio();
-async function speakAI(text, lang) {
-  const body = {model: S.ttsModel, voice: S.voice, input: text, response_format: 'mp3'};
+async function speakAI(text, lang, g) {
+  const body = {model: S.ttsModel, voice: g === 'm' ? S.voiceM : S.voiceF, input: text, response_format: 'mp3'};
   if (/4o/.test(S.ttsModel)) body.instructions = `Speak naturally and clearly in ${LANG[lang].en}${lang === 'no' ? ' with a Norwegian accent. The text is Nynorsk: pronounce Nynorsk words naturally, e.g. \'eg\', \'ikkje\', \'kva\'' : ''}, like a friendly interpreter.`;
   else body.speed = S.rate;
   const r = await openai('audio/speech', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
@@ -434,29 +466,38 @@ async function speakAI(text, lang) {
     await new Promise((res, rej) => { audio.onended = res; audio.onerror = () => rej(new Error('Lydavspeling feila')); audio.play().catch(rej); });
   } finally { URL.revokeObjectURL(url); }
 }
-async function speak(text, lang) {
+async function speak(text, lang, g) {
   if (!S.speakOut || !text) return;
   speaking = true;
   if (rec) try { rec.abort(); } catch {}
   setStatus('speak', lang);
   try {
-    if (S.mode === 'openai' && S.key) { try { await speakAI(text, lang); } catch (e) { toast(e.message); await speakBrowser(text, lang); } }
-    else await speakBrowser(text, lang);
+    if (S.mode === 'openai' && S.key) { try { await speakAI(text, lang, g); } catch (e) { toast(e.message); await speakBrowser(text, lang, g); } }
+    else await speakBrowser(text, lang, g);
   } finally { speaking = false; tailUntil = performance.now() + 350; }
 }
 
 /* ---------- felles flyt ---------- */
-async function handle(text, src) {
+// Kva stemme skal lesast opp? Fast val, eller same kjønn som den som snakka.
+const lastG = {};
+function outGender(src, guess) {
+  if (S.gender === 'm' || S.gender === 'f') return S.gender;
+  if (guess) return lastG[src] = guess.g;
+  return lastG[src] || 'f';
+}
+async function handle(text, src, guess) {
   const tgt = other(src);
   lastLang = src;
+  const g = outGender(src, guess);
   const e = {src, tgt, text, tr: '', ts: Date.now()};
+  if (S.gender === 'auto' && guess) { e.g = guess.g; e.hz = guess.hz; }
   log.push(e); render();
   if (src === 'no' && S.nn) toNynorsk(text).then(t => { if (t && t !== text) { e.shown = t; render(); saveLog(); } }).catch(() => {});
   setStatus('work', src);
   try {
     e.tr = await translate(text, src, tgt);
     render(); saveLog();
-    await speak(e.tr, tgt);
+    await speak(e.tr, tgt, g);
   } catch (err) {
     e.err = err.message || String(err); render(); saveLog();
   }
@@ -472,6 +513,7 @@ function enqueue(fn) {
 
 /* ---------- gratis: nettlesaren si talegjenkjenning ---------- */
 let rec = null, restartT, srFails = 0;
+let freeF0 = [], pitchSusp = 0, pitchOff = false;
 function listenFree() {
   clearTimeout(restartT);
   if (!running || speaking || pending || rec || S.mode !== 'free') return;
@@ -479,8 +521,9 @@ function listenFree() {
   rec = r;
   r.lang = LANG[expected].rec; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   let final = '', conf = 0, lang = expected;
+  freeF0 = [];
   r.onresult = ev => {
-    srFails = 0;
+    srFails = 0; pitchSusp = 0;
     let interim = '';
     for (let i = ev.resultIndex; i < ev.results.length; i++) {
       const x = ev.results[i];
@@ -496,6 +539,7 @@ function listenFree() {
       if (ev.error === 'network' && srFails < 2) return; // prøv éin gong til: onend startar på nytt
       srUnsupported(ev.error);
     }
+    else if (ev.error === 'audio-capture' && stream) disablePitch();
     else if (ev.error === 'language-not-supported') { toast(`Nettlesaren støttar ikkje talegjenkjenning på ${LANG[lang].name}.`, 7000); }
   };
   r.onend = () => {
@@ -508,13 +552,24 @@ function listenFree() {
         log.push({note: lang === 'no' ? `Uklart – lyttar no på ${X().nn} · ${X().repeat}` : `${LANG[lang].unclear} · Prøv igjen`, ts: Date.now()});
         render(); setStatus('listen');
         restartT = setTimeout(listenFree, 120);
-      } else enqueue(() => handle(t, lang));
+      } else { const guess = guessGender(freeF0); enqueue(() => handle(t, lang, guess)); }
     } else {
       render();
+      // Høyrde vi tale utan at talegjenkjenninga fekk noko? Då deler ho truleg ikkje mikrofonen.
+      if (stream && freeF0.length > 25 && ++pitchSusp >= 2) disablePitch();
       if (running && !speaking && !pending) { setStatus('listen'); restartT = setTimeout(listenFree, 120); }
     }
   };
-  try { r.start(); setStatus('listen'); } catch { rec = null; restartT = setTimeout(listenFree, 400); }
+  try {
+    const track = stream && stream.getAudioTracks()[0];
+    if (track) { try { r.start(track); } catch { r.start(); } } else r.start();
+    setStatus('listen');
+  } catch { rec = null; restartT = setTimeout(listenFree, 400); }
+}
+
+function disablePitch() {
+  stopMic(); pitchOff = true; pitchSusp = 0;
+  toast('Mikrofonen kan ikkje delast med talegjenkjenninga her, så stemma blir ikkje vald automatisk. Vel Mann eller Kvinne i innstillingane.', 8000);
 }
 
 function srUnsupported(code) {
@@ -553,13 +608,52 @@ async function startMic() {
 function stopMic() {
   try { stream?.getTracks().forEach(t => t.stop()); } catch {}
   try { actx?.close(); } catch {}
-  stream = actx = wnode = null;
+  stream = actx = wnode = null; pPrev = null;
   Object.assign(vad, {on: false, cnt: 0, off: 0, voiced: 0, pre: [], buf: []});
+}
+/* Grunntonen (stemmeleiet) med autokorrelasjon. Menn ligg typisk på 85–155 Hz, kvinner på 165–255 Hz. */
+let pPrev = null;
+function pitch(a, b, sr) {
+  if (!a) return 0;
+  const d = Math.max(1, Math.round(sr / 16000)), r = sr / d;
+  const n = Math.floor((a.length + b.length) / d), x = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = 0;
+    for (let j = 0; j < d; j++) { const k = i * d + j; v += k < a.length ? a[k] : b[k - a.length]; }
+    x[i] = v / d;
+  }
+  let mean = 0; for (let i = 0; i < n; i++) mean += x[i]; mean /= n;
+  for (let i = 0; i < n; i++) x[i] -= mean;
+  const lo = Math.floor(r / 350), hi = Math.min(Math.ceil(r / 70), n >> 1);
+  const c = new Float32Array(hi + 2);
+  let top = 0;
+  for (let L = lo; L <= hi; L++) {
+    let s = 0, e1 = 0, e2 = 0;
+    for (let i = 0; i + L < n; i++) { s += x[i] * x[i + L]; e1 += x[i] * x[i]; e2 += x[i + L] * x[i + L]; }
+    c[L] = s / Math.sqrt(e1 * e2 + 1e-12);
+    if (c[L] > top) top = c[L];
+  }
+  if (top < 0.6) return 0;
+  // første topp som er nesten like sterk som den beste, så vi ikkje hamnar ein oktav for lågt
+  for (let L = lo + 1; L < hi; L++) if (c[L] >= 0.88 * top && c[L] >= c[L - 1] && c[L] >= c[L + 1]) return r / L;
+  return 0;
+}
+function guessGender(f0) {
+  if (!f0 || f0.length < 6) return null;
+  const s = [...f0].sort((p, q) => p - q), hz = Math.round(s[s.length >> 1]);
+  return {g: hz < 165 ? 'm' : 'f', hz};
 }
 function onChunk(f) {
   let s = 0; for (let i = 0; i < f.length; i++) s += f[i] * f[i];
   const rms = Math.sqrt(s / f.length);
   const ms = f.length / actx.sampleRate * 1000;
+  const prev = pPrev; pPrev = f;
+  if (S.mode === 'free') { // berre stemmeleie; talegjenkjenninga tek seg av resten
+    const voiced = rms > Math.max(vad.floor * 3, 0.006);
+    if (!voiced) vad.floor = Math.max(0.0015, vad.floor * 0.98 + rms * 0.02);
+    else if (running && rec && !speaking) { const hz = pitch(prev, f, actx.sampleRate); if (hz) freeF0.push(hz); }
+    return;
+  }
   if (!running || speaking || performance.now() < tailUntil) {
     if (vad.on) { vad.on = false; vad.buf = []; }
     vad.pre = []; vad.cnt = 0; return;
@@ -572,17 +666,17 @@ function onChunk(f) {
     vad.cnt = loud ? vad.cnt + 1 : 0;
     orb.style.transform = '';
     if (vad.cnt * ms >= 120) {
-      vad.on = true; vad.buf = vad.pre.slice(); vad.voiced = vad.cnt * ms; vad.off = 0;
+      vad.on = true; vad.buf = vad.pre.slice(); vad.voiced = vad.cnt * ms; vad.off = 0; vad.f0 = [];
       if (!pending) setStatus('hear');
     }
   } else {
     vad.buf.push(f);
-    if (loud) { vad.off = 0; vad.voiced += ms; } else vad.off += ms;
+    if (loud) { vad.off = 0; vad.voiced += ms; const hz = pitch(prev, f, actx.sampleRate); if (hz) vad.f0.push(hz); } else vad.off += ms;
     orb.style.transform = `scale(${1 + Math.min(0.15, rms * 3)})`;
     if (vad.off >= S.pause * 1000 || vad.buf.length * ms > 30000) {
-      const chunks = vad.buf, voiced = vad.voiced, rate = actx.sampleRate;
+      const chunks = vad.buf, voiced = vad.voiced, rate = actx.sampleRate, guess = guessGender(vad.f0);
       vad.on = false; vad.buf = []; vad.pre = []; vad.cnt = 0; orb.style.transform = '';
-      if (voiced >= 300) enqueue(() => transcribeAndHandle(chunks, rate));
+      if (voiced >= 300) enqueue(() => transcribeAndHandle(chunks, rate, guess));
       else if (!pending) setStatus('listen');
     }
   }
@@ -606,7 +700,7 @@ function toWav(chunks, rate) {
   new Int16Array(buf, 44).set(pcm);
   return new Blob([buf], {type: 'audio/wav'});
 }
-async function transcribeAndHandle(chunks, rate) {
+async function transcribeAndHandle(chunks, rate, guess) {
   setStatus('work');
   const fd = new FormData();
   fd.append('file', toWav(chunks, rate), 'tale.wav');
@@ -620,7 +714,7 @@ async function transcribeAndHandle(chunks, rate) {
   if (text.replace(/[\s.,!?…-]/g, '').length < 2 || HALLU.test(text)) return;
   let src = hasCyr(text) ? fx() : 'no';
   if (whisper && j.language) src = new RegExp(X().en + '|^' + fx(), 'i').test(j.language) ? fx() : /norw|^n[ob]|^nn/i.test(j.language) ? 'no' : src;
-  await handle(text, src);
+  await handle(text, src, guess);
 }
 
 /* ---------- start / stopp ---------- */
@@ -639,6 +733,8 @@ async function start() {
   keepAwake();
   if (S.mode === 'openai') {
     try { await startMic(); } catch (e) { running = false; setStatus('idle'); toast('Fekk ikkje tilgang til mikrofonen: ' + e.message, 7000); return; }
+  } else if (S.gender === 'auto' && !pitchOff) {
+    try { await startMic(); } catch {} // utan mikrofon til stemmeleie går appen vidare med standardstemme
   }
   setStatus('listen');
   if (S.mode === 'free') listenFree();
@@ -687,9 +783,10 @@ $('bTable').onclick = () => { S.table = !S.table; save(); applyTable(); };
 
 /* ---------- innstillingsdialog ---------- */
 const dlg = $('dlg');
-const FIELDS = ['key', 'turns', 'speakOut', 'nn', 'rate', 'pause', 'sens', 'sttModel', 'mtModel', 'ttsModel', 'voice'];
+const FIELDS = ['key', 'turns', 'speakOut', 'nn', 'rate', 'pause', 'sens', 'sttModel', 'mtModel', 'ttsModel', 'voiceM', 'voiceF'];
 function fill() {
   $('mFree').checked = S.mode === 'free'; $('mOpenai').checked = S.mode === 'openai';
+  $({auto: 'gA', m: 'gM', f: 'gF'}[S.gender] || 'gA').checked = true;
   for (const f of FIELDS) { const el = $(f); if (el.type === 'checkbox') el.checked = !!S[f]; else el.value = S[f]; }
   dlg.classList.toggle('mode-openai', S.mode === 'openai');
   updateVoiceInfo();
@@ -701,6 +798,9 @@ $('setForm').addEventListener('input', ev => {
   if (el.name === 'mode') {
     const was = running; if (was) stop();
     S.mode = el.value; lastLang = null;
+  } else if (el.name === 'gender') {
+    S.gender = el.value;
+    if (running && S.mode === 'free' && S.gender === 'auto' && !stream && !pitchOff) startMic().catch(() => {});
   } else if (FIELDS.includes(el.id)) {
     S[el.id] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value.trim();
   }

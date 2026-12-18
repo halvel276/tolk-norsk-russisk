@@ -16,3 +16,7 @@ Mikrofonen fungerer berre over https.
 ## Nynorsk
 
 All norsk tekst blir skriven på nynorsk som standard. I Automatisk-modus skriv omsetjingsmodellen nynorsk direkte. I Gratis-modus blir bokmål gjort om til nynorsk med [Apertium](https://apertium.org). Du kan slå det av i innstillingane.
+
+## Mann- eller kvinnestemme
+
+I innstillingane vel du stemma til opplesinga: **Automatisk**, **Mann** eller **Kvinne**. Automatisk måler stemmeleiet (grunntonen) til den som snakkar, og les opp med mannsstemme under om lag 165 Hz og kvinnestemme over. Det er ei gjetting som kan ta feil, til dømes for barn eller menn med lys stemme. I Automatisk-modus blir OpenAI-stemmene onyx (mann) og nova (kvinne) brukte; dei kan endrast under Avansert. I Gratis-modus vel appen ei nettlesarstemme med rett kjønn når han kjenner henne att på namnet, og justerer elles tonehøgda.
